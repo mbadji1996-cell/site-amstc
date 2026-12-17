@@ -3,16 +3,16 @@
   "prayer_title": "Heures de prière",
   "prayer_subtitle": "Consultez chaque semaine les horaires de prière et nourrissez votre esprit avec le Coran et la Sunna.",
   "prayer_city": "Dakar",
-  "prayer_period_hijri": "du 18 au 24 Jumada al-Awwal 1448H",
-  "prayer_period_gregorian": " vendredi 30 Octobre au Jeudi 05 Novembre 2026",
+  "prayer_period_hijri": "du 08 au 14 Rajab 1448H",
+  "prayer_period_gregorian": "du Vendredi 18 au Jeudi 24 Décembre 2026",
   "prayer_times": [
     {
       "label": "Fadjar",
-      "time": "05H 51"
+      "time": "06H 15"
     },
     {
       "label": "Souba",
-      "time": "06H 06"
+      "time": "06H 30"
     },
     {
       "label": "Tisbar",
@@ -20,15 +20,15 @@
     },
     {
       "label": "Takussan",
-      "time": "17H 00"
+      "time": "16H 45"
     },
     {
       "label": "Timis",
-      "time": "18H 48"
+      "time": "18H 52"
     },
     {
       "label": "Guéwé",
-      "time": "19H 48"
+      "time": "19H 52"
     }
   ]
 }
