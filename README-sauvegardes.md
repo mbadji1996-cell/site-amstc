@@ -205,6 +205,47 @@ aucun risque. La sonde ne renvoie aucune donnée personnelle, seulement un
 également 200, mais ne prouve que le proxy : une base arrêtée passerait
 inaperçue.
 
+> **Aucune de ces sondes ne voit le stockage.** Elles prouvent le proxy
+> et la base, pas les fichiers. Le 22 novembre 2026 à 12 h 21,
+> `supabase-storage` s'est arrêté et n'est jamais revenu : pendant
+> **trente-quatre jours**, les 252 photos de l'annuaire, les 7 416 images
+> de la médiathèque, les 358 couvertures et les 64 documents réservés
+> ont renvoyé `503`. Les quatre sondes ci-dessus sont restées vertes du
+> premier au dernier jour. On ne l'a su que le 26 décembre, en regardant
+> une page.
+
+## Veille des services : `supabase/veille-services.sh`
+
+C'est la réponse à cette panne. Le script est sur le VPS en
+`/root/veille-services.sh`, et il fait deux choses que les sondes ne font
+pas :
+
+- **Il relance ce qui est tombé.** `unless-stopped` ne suffit pas : un
+  conteneur arrêté à la main reste en état `stopped`, Docker considère que
+  c'est voulu et n'y touche plus. C'est ce qui est arrivé aux trois
+  services le 22 novembre.
+- **Il télécharge un vrai fichier.** Pas un code HTTP sur une requête
+  vide - ce contrôle-là passait *même sans MinIO*, parce que c'est Kong
+  qui répondait. Le script demande à la base un objet qui existe
+  maintenant dans un panier public, le récupère par l'adresse publique, et
+  vérifie qu'il pèse quelque chose.
+
+Il ne touche qu'aux services déclarés en tête de fichier. `supabase-studio`
+en est volontairement absent : il est éteint pour tenir dans 2 Go, rien de
+visible n'en dépend, et on le rallume à la demande.
+
+Pose du cron, toutes les six heures :
+
+```bash
+( crontab -l 2>/dev/null | grep -v veille-services; echo '0 */6 * * * /bin/bash /root/veille-services.sh >> /var/log/veille-services.log 2>&1' ) | crontab -
+```
+
+Lecture :
+
+```bash
+grep -E 'RELANCE|MUET|ECHOUE|ABSENT|FAIBLE' /var/log/veille-services.log
+```
+
 ## 1. Déployer la sonde `sante` sur les deux instances
 
 Sur le VPS, pour l'instance **amstc** :
