@@ -419,11 +419,21 @@
     }
   }
 
+  // Recherche insensible a la casse ET aux accents : taper "Aissatou"
+  // doit ramener "Aïssatou". Le tri des caracteres combinants se fait par
+  // plage de codes plutot que par expression reguliere : un caractere
+  // combinant ecrit litteralement dans une regex est invisible a la
+  // relecture et se perd a la moindre copie - piege deja rencontre ici.
+  function normaliser(s){
+    return String(s || '').toLowerCase().normalize('NFD')
+      .split('').filter(function(c){ var cc = c.charCodeAt(0); return cc < 0x300 || cc > 0x36f; }).join('');
+  }
+
   function rendreChoix() {
-    const q = document.getElementById('mlRecherche').value.trim().toLowerCase();
+    const q = normaliser(document.getElementById('mlRecherche').value.trim());
     const vus = mlMembres.filter(m => !q
-      || (m.nom || '').toLowerCase().includes(q)
-      || (m.courriel || '').toLowerCase().includes(q));
+      || normaliser(m.nom).includes(q)
+      || normaliser(m.courriel).includes(q));
 
     document.getElementById('mlListe').innerHTML = vus.length
       ? vus.map(m => `

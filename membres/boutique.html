@@ -599,8 +599,18 @@
     renderProducts();
   }
 
+  // Recherche insensible a la casse ET aux accents : taper "cle" doit
+  // ramener "clé". Le tri des caracteres combinants se fait par plage de
+  // codes plutot que par expression reguliere : un caractere combinant
+  // ecrit litteralement dans une regex est invisible a la relecture et se
+  // perd a la moindre copie - piege deja rencontre ici.
+  function normaliser(s){
+    return String(s || '').toLowerCase().normalize('NFD')
+      .split('').filter(function(c){ var cc = c.charCodeAt(0); return cc < 0x300 || cc > 0x36f; }).join('');
+  }
+
   function onSearch() {
-    searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+    searchQuery = normaliser(document.getElementById('searchInput').value.trim());
     const icon = document.getElementById('searchIcon');
     const clear = document.getElementById('searchClear');
     icon.style.display = searchQuery ? 'none' : '';
@@ -620,9 +630,9 @@
     let items = currentFilter === 'all' ? allProducts : allProducts.filter(p => p.category === currentFilter);
     if (searchQuery) {
       items = items.filter(p =>
-        p.name.toLowerCase().includes(searchQuery) ||
-        (p.description || '').toLowerCase().includes(searchQuery) ||
-        (p.category || '').toLowerCase().includes(searchQuery)
+        normaliser(p.name).includes(searchQuery) ||
+        normaliser(p.description).includes(searchQuery) ||
+        normaliser(p.category).includes(searchQuery)
       );
     }
     const prix = (p) => Number(p.price_fcfa) || 0;

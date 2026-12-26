@@ -406,9 +406,20 @@
     renderDirectory();
   }
 
+  // Recherche insensible a la casse ET aux accents : taper "Aissatou"
+  // doit ramener "Aïssatou", "Ndeye" doit ramener "Ndèye". Le tri des
+  // caracteres combinants se fait par plage de codes plutot que par
+  // expression reguliere : un caractere combinant ecrit litteralement
+  // dans une regex est invisible a la relecture et se perd a la moindre
+  // copie - piege deja rencontre ici.
+  function normaliser(s){
+    return String(s || '').toLowerCase().normalize('NFD')
+      .split('').filter(function(c){ var cc = c.charCodeAt(0); return cc < 0x300 || cc > 0x36f; }).join('');
+  }
+
   function onSearch(){
     page = 1;
-    searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+    searchQuery = normaliser(document.getElementById('searchInput').value.trim());
     const icon = document.getElementById('searchIcon');
     const clear = document.getElementById('searchClear');
     icon.style.display = searchQuery ? 'none' : '';
@@ -429,7 +440,7 @@
     let items = currentFilter === 'all' ? allMembers : allMembers.filter(m => m.domain === currentFilter);
     if (searchQuery) {
       items = items.filter(m => {
-        const haystack = [displayName(m), m.city, m.specialty, domainLabel(m), m.phone].filter(Boolean).join(' ').toLowerCase();
+        const haystack = normaliser([displayName(m), m.city, m.specialty, domainLabel(m), m.phone].filter(Boolean).join(' '));
         return haystack.includes(searchQuery);
       });
     }
