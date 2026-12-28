@@ -93,7 +93,23 @@ dire "=== Sauvegarde AMSTC ($([ "$MODE_TEST" -eq 1 ] && echo 'MODE TEST' || echo
 
 CONTENEURS_DB=$(docker ps --format '{{.Names}}' \
   | grep -E '^(supabase-db-|db-|coolify-db$)' || true)
-CONTENEURS_ST=$(docker ps --format '{{.Names}}' | grep '^supabase-storage-' || true)
+# Les fichiers du Storage se cherchent SUR LE DISQUE, pas dans docker ps.
+#
+# Pendant trente-quatre jours cette ligne a été :
+#     docker ps --format '{{.Names}}' | grep '^supabase-storage-'
+# `docker ps` ne liste que ce qui TOURNE. supabase-storage était arrêté
+# depuis le 22 novembre, la liste revenait vide, la boucle d'archivage ne
+# s'exécutait jamais, et le script écrivait « Sauvegarde terminée sans
+# erreur ». Les 13 227 fichiers - photos des membres, médiathèque,
+# couvertures, documents réservés - n'ont eu aucune copie de tout ce
+# temps, et le journal affirmait le contraire chaque nuit.
+#
+# Le volume sur l'hôte EST la donnée que voit le conteneur : vérifié, les
+# deux comptent 13 227 fichiers, et MinIO monte le même chemin sur /data.
+# L'archiver depuis l'hôte supprime toute dépendance à l'état du
+# conteneur : un Storage éteint est désormais sauvegardé quand même.
+RACINE_SERVICES="${AMSTC_RACINE_SERVICES:-/data/coolify/services}"
+VOLUMES_ST=$(find "$RACINE_SERVICES" -mindepth 3 -maxdepth 3 -type d -path '*/volumes/storage' 2>/dev/null | sort || true)
 
 if [ -z "$CONTENEURS_DB" ]; then
   dire "ERREUR : aucun conteneur de base de données trouvé."
@@ -103,7 +119,16 @@ if [ -z "$CONTENEURS_DB" ]; then
 fi
 
 dire "Bases trouvées   : $(echo "$CONTENEURS_DB" | tr '\n' ' ')"
-dire "Storage trouvés  : $(echo "$CONTENEURS_ST" | tr '\n' ' ')"
+if [ -z "$VOLUMES_ST" ]; then
+  dire "Storage trouvés  : AUCUN sous $RACINE_SERVICES"
+  dire "  Si ce serveur héberge un Supabase, c'est une ANOMALIE : les"
+  dire "  fichiers ne seront pas sauvegardés. Vérifiez le chemin."
+else
+  dire "Storage trouvés  : $(echo "$VOLUMES_ST" | wc -l) volume(s)"
+  for V in $VOLUMES_ST; do
+    dire "  $(basename "$(dirname "$(dirname "$V")")") : $(find "$V" -type f 2>/dev/null | wc -l) fichiers"
+  done
+fi
 
 # Identifiant de connexion propre à chaque conteneur.
 #
@@ -155,9 +180,8 @@ if [ "$MODE_TEST" -eq 1 ]; then
       "select pg_size_pretty(sum(pg_database_size(datname))) from pg_database" 2>/dev/null || echo "ECHEC")
     dire "  $C : utilisateur $U, total des bases = ${TAILLE:-ECHEC}  -> $(etiquette_de "$C")"
   done
-  for C in $CONTENEURS_ST; do
-    N=$(docker exec "$C" sh -c 'find /var/lib/storage -type f 2>/dev/null | wc -l' || echo "ECHEC")
-    dire "  $C : $N fichiers dans /var/lib/storage"
+  for V in $VOLUMES_ST; do
+    dire "  $V : $(find "$V" -type f 2>/dev/null | wc -l) fichiers, $(du -sh "$V" 2>/dev/null | cut -f1)"
   done
   dire "Espace disque disponible : $(df -h / | awk 'NR==2{print $4}')"
   dire "--- Fin du test. Si tout est lisible ci-dessus, la sauvegarde réelle fonctionnera. ---"
@@ -199,15 +223,32 @@ for C in $CONTENEURS_DB; do
 done
 
 # ---------- Fichiers du Storage (photos des membres) ----------
-for C in $CONTENEURS_ST; do
-  UUID=${C#supabase-storage-}
+# Une liste vide n'est PLUS un silence : c'est un échec. C'est tout le
+# correctif. Le reste - archiver depuis l'hôte - n'en est que le moyen.
+if [ -z "$VOLUMES_ST" ]; then
+  dire "ECHEC : aucun volume de Storage à archiver."
+  dire "  Les bases sont sauvegardées, les FICHIERS ne le sont pas :"
+  dire "  une restauration rendrait des lignes storage.objects pointant"
+  dire "  vers des fichiers absents. Vérifiez $RACINE_SERVICES."
+  ECHECS=$((ECHECS + 1))
+fi
+
+for V in $VOLUMES_ST; do
+  UUID=$(basename "$(dirname "$(dirname "$V")")")
   FICHIER="${DEST}/${DATE}_supabase-${UUID}_fichiers.tar.gz"
-  dire "Archive des fichiers de $C ..."
+  dire "Archive des fichiers de $UUID ..."
   # Une archive vide se relit parfaitement : sans ce compte, un Storage
   # devenu illisible passerait pour sauvegardé.
-  N=$(docker exec "$C" sh -c 'find /var/lib/storage -type f 2>/dev/null | wc -l' 2>/dev/null || echo 0)
-  if docker exec "$C" tar czf - -C /var/lib/storage . > "$FICHIER" 2>/dev/null \
-     && gzip -t "$FICHIER" 2>/dev/null && [ "${N:-0}" -gt 0 ]; then
+  N=$(find "$V" -type f 2>/dev/null | wc -l)
+  if [ "${N:-0}" -eq 0 ]; then
+    dire "  ECHEC : le volume $V est VIDE, rien à archiver"
+    ECHECS=$((ECHECS + 1))
+    continue
+  fi
+  # nice/ionice : la machine n'a qu'un vCPU et les sites tournent pendant
+  # ce temps. Sans cela, comprimer 2 Go affame le proxy et les API.
+  if nice -n 19 ionice -c3 tar czf "$FICHIER" -C "$V" . 2>/dev/null \
+     && gzip -t "$FICHIER" 2>/dev/null; then
     dire "  OK : $(du -h "$FICHIER" | cut -f1) ($N fichiers)"
   else
     dire "  ECHEC : archive des fichiers illisible, supprimée"

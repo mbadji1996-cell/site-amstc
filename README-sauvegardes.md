@@ -22,7 +22,30 @@ Le script `supabase/sauvegarde-vps.sh` traite le tout d'un coup :
 
 - **Bases de données** : `pg_dumpall` complet (rôles compris), compressé.
 - **Fichiers** : photos des membres et pièces jointes du Storage
-  (~13 000 fichiers, sur le disque du conteneur `supabase-storage-*`).
+  (~13 000 fichiers), archivés **depuis le volume sur l'hôte**,
+  `/data/coolify/services/<pile>/volumes/storage`.
+
+  > **Pourquoi depuis l'hôte et non par `docker exec`.** Jusqu'au
+  > 28 décembre 2026, le script repérait les volumes ainsi :
+  > `docker ps | grep '^supabase-storage-'`. Or `docker ps` ne liste que
+  > ce qui **tourne**. `supabase-storage` était arrêté depuis le
+  > 22 novembre : la liste revenait vide, la boucle d'archivage ne
+  > s'exécutait jamais, et le script concluait chaque nuit
+  > « Sauvegarde terminée sans erreur » avec le code de sortie 0.
+  >
+  > Pendant **trente-quatre nuits**, les 252 photos de membres, les
+  > 7 416 images de la médiathèque, les 358 couvertures et les 64
+  > documents réservés - 2,1 Go - n'ont eu aucune copie, ni locale ni
+  > distante, pendant que les bases, elles, étaient sauvegardées
+  > correctement. Une restauration aurait rendu une base complète
+  > pointant vers 13 000 fichiers absents.
+  >
+  > Deux corrections, et la seconde est la vraie : archiver depuis
+  > l'hôte, ce qui supprime toute dépendance à l'état du conteneur ; et
+  > surtout **traiter une liste vide comme un échec** et non comme un
+  > silence. Vérifié le 28/12 en détournant la racine des volumes vers
+  > un dossier vide : le script affiche `ECHEC : aucun volume de Storage
+  > à archiver` et sort en code 1.
 
   > **MinIO n'est PAS inutilisé** - cette page l'a affirmé jusqu'au
   > 21 novembre 2026, et cette phrase a coûté une panne. `storage-api`
